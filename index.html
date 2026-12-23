@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BotArena — deterministic bot bidding duels</title>
+<style>
+  :root{
+    --bg:#0b1020; --panel:#141b33; --panel2:#1a2342; --line:#2a3560;
+    --text:#e8ecff; --muted:#9aa6d6; --accent:#ffb020; --accent2:#38e1c6;
+    --red:#ff5d73; --green:#3ddc84; --radius:14px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:radial-gradient(1100px 500px at 50% -10%,#22306b 0%,var(--bg) 60%);color:var(--text);min-height:100vh}
+  header{max-width:1180px;margin:0 auto;padding:26px 20px 8px;display:flex;flex-wrap:wrap;gap:14px;align-items:end;justify-content:space-between}
+  h1{margin:0;font-size:40px;letter-spacing:.5px}
+  h1 .arena{color:var(--accent)}
+  .sub{color:var(--muted);margin-top:4px;max-width:640px;line-height:1.45}
+  .seedbox{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:10px 16px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:15px;line-height:1.7}
+  .seedbox b{color:var(--accent2)}
+  nav{max-width:1180px;margin:14px auto 0;padding:0 20px;display:flex;gap:8px;flex-wrap:wrap}
+  nav button{background:var(--panel);color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:9px 18px;font-size:15px;cursor:pointer}
+  nav button.active{background:var(--accent);color:#1a1200;border-color:var(--accent);font-weight:700}
+  main{max-width:1180px;margin:0 auto;padding:18px 20px 50px}
+  section.view{display:none}
+  section.view.active{display:block}
+  .card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:var(--radius);padding:18px;margin-bottom:16px}
+  .controls{display:flex;gap:12px;flex-wrap:wrap;align-items:end}
+  label{font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:5px}
+  select,input[type=text],textarea{background:#0d1330;color:var(--text);border:1px solid var(--line);border-radius:9px;padding:9px 11px;font-size:15px}
+  button.action{background:var(--accent);color:#1a1200;border:0;border-radius:9px;padding:10px 18px;font-size:15px;font-weight:700;cursor:pointer}
+  button.ghost{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:9px;padding:10px 16px;font-size:15px;cursor:pointer}
+  button:disabled{opacity:.45;cursor:default}
+  .versus{display:grid;grid-template-columns:1fr auto 1fr;gap:16px;align-items:stretch;margin-top:16px}
+  .bot{border:1px solid var(--line);border-radius:var(--radius);padding:16px;background:#101736}
+  .bot.winner{border-color:var(--green);box-shadow:0 0 0 1px var(--green)}
+  .bot .name{font-size:24px;font-weight:800}
+  .bot .tag{color:var(--muted);font-size:13px;margin:2px 0 12px;min-height:32px}
+  .bigscore{font-size:46px;font-weight:800;line-height:1}
+  .bigscore small{font-size:15px;color:var(--muted);font-weight:400}
+  .bar{height:12px;background:#0d1330;border:1px solid var(--line);border-radius:999px;overflow:hidden;margin:8px 0 4px}
+  .bar>div{height:100%;background:linear-gradient(90deg,var(--accent2),var(--accent));transition:width .3s}
+  .caplabel{color:var(--muted);font-size:13px}
+  .bid{margin-top:12px;font-size:17px}
+  .bid b{font-size:22px}
+  .vs{align-self:center;font-size:26px;font-weight:800;color:var(--accent)}
+  .orderline{margin-top:16px;font-size:17px;line-height:1.6}
+  .orderline b{color:var(--accent2)}
+  .transport{display:flex;gap:10px;align-items:center;margin-top:16px;flex-wrap:wrap}
+  .transport input[type=range]{flex:1;min-width:160px;accent-color:var(--accent)}
+  .grid{display:grid;grid-template-columns:repeat(15,1fr);gap:6px;margin-top:14px}
+  .chip{border:1px solid var(--line);border-radius:8px;padding:6px 0;text-align:center;font-size:12px;color:var(--muted);background:#0d1330}
+  .chip.a{background:#3a2c05;color:var(--accent);border-color:var(--accent)}
+  .chip.b{background:#063a33;color:var(--accent2);border-color:var(--accent2)}
+  .chip.none{opacity:.45}
+  .chip.current{outline:2px solid #fff}
+  .legend{color:var(--muted);font-size:13px;margin-top:8px}
+  table{width:100%;border-collapse:collapse;font-size:15px}
+  th,td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left}
+  th{color:var(--muted);font-weight:600;font-size:13px;text-transform:uppercase;letter-spacing:.5px}
+  tr.current td{background:#232e5c}
+  .num{text-align:right;font-variant-numeric:tabular-nums}
+  code,pre{font-family:ui-monospace,Menlo,Consolas,monospace}
+  pre{background:#0d1330;border:1px solid var(--line);border-radius:10px;padding:14px;overflow:auto;font-size:13.5px;line-height:1.55}
+  textarea{width:100%;min-height:130px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px}
+  .muted{color:var(--muted)} .ok{color:var(--green)} .bad{color:var(--red)}
+  h2{margin:4px 0 12px;font-size:24px} h3{margin:18px 0 8px}
+  .scroll{max-height:460px;overflow:auto}
+  footer{max-width:1180px;margin:0 auto;padding:0 20px 34px;color:var(--muted);font-size:13.5px;line-height:1.6}
+  @media(max-width:760px){.versus{grid-template-columns:1fr}.vs{text-align:center}.grid{grid-template-columns:repeat(10,1fr)}h1{font-size:32px}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Bot<span class="arena">Arena</span></h1>
+    <div class="sub">Two bot strategies bid for 30 delivery orders. Lowest valid bid wins,
+      capacity is scarce, seats swap for leg 2 — and every duel replays bit-for-bit from its seed.</div>
+  </div>
+  <div class="seedbox" id="seedbox">seed <b>—</b><br>log hash <b>—</b></div>
+</header>
+
+<nav id="tabs">
+  <button data-view="arena" class="active">⚔ Arena</button>
+  <button data-view="replay">↺ Replay</button>
+  <button data-view="leaderboard">🏆 Leaderboard</button>
+  <button data-view="compare">⇄ Version comparison</button>
+  <button data-view="developer">&lt;/&gt; Developer</button>
+</nav>
+
+<main>
+  <!-- ============ ARENA ============ -->
+  <section class="view active" id="view-arena">
+    <div class="card">
+      <div class="controls">
+        <label>Bot A <select id="arena-a"></select></label>
+        <label>Bot B <select id="arena-b"></select></label>
+        <label>Seed <input type="text" id="arena-seed" value="arena-42" size="14"></label>
+        <button class="action" id="arena-new">New match</button>
+        <span class="muted" id="arena-status"></span>
+      </div>
+      <div class="versus">
+        <div class="bot" id="panel-a"></div>
+        <div class="vs">VS</div>
+        <div class="bot" id="panel-b"></div>
+      </div>
+      <div class="orderline" id="arena-order"></div>
+      <div class="transport">
+        <button class="ghost" id="btn-start">⏮</button>
+        <button class="ghost" id="btn-prev">◀ Step</button>
+        <button class="action" id="btn-play">▶ Play</button>
+        <button class="ghost" id="btn-next">Step ▶</button>
+        <input type="range" id="arena-slider" min="0" max="60" value="0">
+        <span id="arena-step" class="muted"></span>
+      </div>
+      <div class="grid" id="arena-grid"></div>
+      <div class="legend">Orders 1–30 = leg 1 (A in Seat A) · 31–60 = leg 2, same orders, seats swapped.
+        <span style="color:var(--accent)">■</span> won by Bot A · <span style="color:var(--accent2)">■</span> won by Bot B · dim = unfilled.</div>
+    </div>
+  </section>
+
+  <!-- ============ REPLAY ============ -->
+  <section class="view" id="view-replay">
+    <div class="card">
+      <h2>Replay a finished duel</h2>
+      <div class="controls">
+        <label>Bot A <select id="replay-a"></select></label>
+        <label>Bot B <select id="replay-b"></select></label>
+        <label>Seed <input type="text" id="replay-seed" value="arena-42" size="14"></label>
+        <button class="action" id="replay-load">Open replay</button>
+      </div>
+      <p class="orderline" id="replay-meta"></p>
+      <div class="transport">
+        <button class="ghost" id="replay-prev">◀ Step</button>
+        <button class="ghost" id="replay-next">Step ▶</button>
+        <input type="range" id="replay-slider" min="0" max="60" value="0">
+        <span id="replay-step" class="muted"></span>
+      </div>
+      <div class="orderline" id="replay-detail"></div>
+      <div class="scroll"><table>
+        <thead><tr><th>Leg</th><th>#</th><th>Size</th><th>Cap</th><th>Cost</th>
+          <th>Seat A bid</th><th>Seat B bid</th><th>Winner</th><th>Why</th><th class="num">+Score</th></tr></thead>
+        <tbody id="replay-rows"></tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <!-- ============ LEADERBOARD ============ -->
+  <section class="view" id="view-leaderboard">
+    <div class="card">
+      <h2>Leaderboard — round robin</h2>
+      <div class="controls">
+        <label>League seed <input type="text" id="league-seed" value="league-2026" size="16"></label>
+        <button class="action" id="league-run">Run league</button>
+        <span class="muted">Every pair plays a full match (both seat assignments). Win = 3 pts, draw = 1 pt.</span>
+      </div>
+      <table style="margin-top:14px">
+        <thead><tr><th>#</th><th>Bot</th><th class="num">Played</th><th class="num">W</th><th class="num">D</th>
+          <th class="num">L</th><th class="num">Points</th><th class="num">Avg score</th><th class="num">For</th><th class="num">Against</th></tr></thead>
+        <tbody id="league-rows"></tbody>
+      </table>
+      <h3>Matches</h3>
+      <div id="league-matches" class="muted" style="line-height:1.9"></div>
+    </div>
+  </section>
+
+  <!-- ============ VERSION COMPARISON ============ -->
+  <section class="view" id="view-compare">
+    <div class="card">
+      <h2>Version comparison</h2>
+      <div class="controls">
+        <label>Version X <select id="cmp-x"></select></label>
+        <label>Version Y <select id="cmp-y"></select></label>
+        <label>Seed <input type="text" id="cmp-seed" value="compare-7" size="14"></label>
+        <button class="action" id="cmp-run">Compare</button>
+      </div>
+      <p class="muted">Both versions face the same three opponents on the identical seed and order sequence.
+        Orders whose outcome changed are listed per opponent.</p>
+      <div id="cmp-results"></div>
+    </div>
+  </section>
+
+  <!-- ============ DEVELOPER ============ -->
+  <section class="view" id="view-developer">
+    <div class="card">
+      <h2>Developer page</h2>
+      <h3>Bot interface</h3>
+      <p>A bot is a plain JavaScript object. <code>decide(state, rng)</code> receives only what the
+        rules allow it to see and returns an integer bid in cents, or <code>null</code> to pass.
+        <code>rng()</code> is a deterministic seeded stream — use it instead of <code>Math.random()</code>
+        or your bot breaks replay determinism.</p>
+<pre>const MyBot = {
+  id: 'my-bot',                 // unique, stable id
+  name: 'MyBot',
+  tagline: 'What it does, in one line.',
+  decide(state, rng) {
+    // state = {
+    //   orderIndex,        // 0..29
+    //   ordersRemaining,   // including the current order
+    //   size,              // capacity units this order needs (1-5)
+    //   cap,               // price cap in cents (8-28)
+    //   cost,              // size * 3 cents
+    //   costPerUnit,       // 3
+    //   ownCapacity,       // your remaining capacity (starts at 24)
+    //   ownScore, seat     // your score so far, 0 = Seat A (wins ties)
+    // }
+    if (state.ownCapacity &lt; state.size) return null;  // pass
+    const bid = state.cost + 2;                        // integer cents
+    return bid &lt;= state.cap ? bid : null;
+  }
+};</pre>
+      <p class="muted">A bid counts only if it is an integer, strictly above cost, at or below the
+        price cap, and you still have the capacity. Lowest valid bid wins; ties go to Seat A.
+        Winner scores <code>bid − cost</code> and spends <code>size</code> capacity.
+        To add a bot: define it in <code>game/arena.js</code> next to the built-ins and add it to
+        the <code>BOTS</code> array — it then appears in every picker and the leaderboard.</p>
+
+      <h3>Match log — export / import (JSON)</h3>
+      <p class="muted">Exports the current Arena match. Importing a log replays its seed + bots and
+        verifies the hash, so a tampered or foreign log is detected.</p>
+      <div class="controls" style="margin-bottom:10px">
+        <button class="action" id="log-export">Export current match JSON</button>
+        <button class="ghost" id="log-download">Download .json</button>
+        <label style="flex-direction:row;align-items:center;gap:8px">Import file
+          <input type="file" id="log-file" accept=".json,application/json"></label>
+        <button class="ghost" id="log-import">Import from box &amp; verify</button>
+      </div>
+      <textarea id="log-box" placeholder="Match log JSON appears here…"></textarea>
+      <p id="log-status" class="orderline"></p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  Rules: 30 orders per leg · size 1–5 units · price cap 8–28¢ · cost 3¢/unit · each bot starts with
+  24 capacity · hidden integer bids or pass · lowest valid bid wins, Seat A wins ties ·
+  winner scores bid − cost · same orders replayed with seats swapped · higher total wins.
+  Fully static: no network requests, works from a local file. MIT licensed.
+</footer>
+
+<script src="arena.js"></script>
+<script>
+(function () {
+  'use strict';
+  var BA = window.BotArena;
+  var $ = function (id) { return document.getElementById(id); };
+  var params = new URLSearchParams(location.search);
+
+  function fillBotSelect(el, includeVersions, value) {
+    el.innerHTML = '';
+    var bots = BA.BOTS.concat(includeVersions ? [BA.getBot('taktik-v1')] : []);
+    bots.forEach(function (b) {
+      var o = document.createElement('option');
+      o.value = b.id; o.textContent = b.name; el.appendChild(o);
+    });
+    if (value) el.value = value;
+  }
+  function botName(id) { return id ? BA.getBot(id).name : '—'; }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  /* ---------- tabs ---------- */
+  var tabs = document.querySelectorAll('#tabs button');
+  function showView(name) {
+    tabs.forEach(function (b) { b.classList.toggle('active', b.dataset.view === name); });
+    document.querySelectorAll('section.view').forEach(function (s) {
+      s.classList.toggle('active', s.id === 'view-' + name);
+    });
+  }
+  tabs.forEach(function (b) { b.addEventListener('click', function () { showView(b.dataset.view); }); });
+
+  /* ---------- shared match state ---------- */
+  var match = null;      // current arena log
+  var step = 0;          // events revealed, 0..60
+  var timer = null;
+
+  function allEvents(log) { return log.legs[0].events.concat(log.legs[1].events); }
+
+  // Cumulative score/capacity per bot after `n` revealed events.
+  function stateAt(log, n) {
+    var score = {}, cap = {};
+    log.bots.forEach(function (id) { score[id] = 0; cap[id] = BA.START_CAPACITY; });
+    var events = allEvents(log);
+    for (var i = 0; i < n; i++) {
+      var e = events[i], seats = log.legs[e.leg].seats;
+      if (e.leg === 1 && i === 30) log.bots.forEach(function (id) { cap[id] = BA.START_CAPACITY; });
+      seats.forEach(function (id, seat) {
+        cap[id] = e.capacityAfter[seat];
+      });
+      // scoreAfter is per leg; add leg-1 final scores once leg 2 starts.
+      seats.forEach(function (id, seat) {
+        var base = e.leg === 1 ? log.legs[0].score[log.legs[0].seats.indexOf(id)] : 0;
+        score[id] = base + e.scoreAfter[seat];
+      });
+    }
+    return { score: score, capacity: cap, current: n > 0 ? events[n - 1] : null };
+  }
+
+  function setSeedbox(log) {
+    $('seedbox').innerHTML = 'seed <b>' + esc(log.seed) + '</b><br>log hash <b>' + log.hash + '</b>';
+  }
+
+  /* ---------- arena ---------- */
+  fillBotSelect($('arena-a'), false, params.get('a') || 'taktik');
+  fillBotSelect($('arena-b'), false, params.get('b') || 'sprint');
+  if (params.get('seed')) $('arena-seed').value = params.get('seed');
+
+  function panelHTML(botId, st, current, isA) {
+    var bot = BA.getBot(botId);
+    var bidText = '—', cls = '';
+    if (current) {
+      var seat = match.legs[current.leg].seats.indexOf(botId);
+      var bid = current.bids[seat];
+      bidText = bid === null ? 'pass' : bid + '¢';
+      if (current.winnerBotId === botId) cls = ' winner';
+      bidText += ' <span class="muted">(' + esc(current.bidNotes[seat]) + ')</span>';
+    }
+    return '<div class="name">' + esc(bot.name) + (isA ? ' <span class="muted" style="font-size:14px">Bot A</span>'
+        : ' <span class="muted" style="font-size:14px">Bot B</span>') + '</div>'
+      + '<div class="tag">' + esc(bot.tagline) + '</div>'
+      + '<div class="bigscore">' + st.score[botId] + ' <small>points</small></div>'
+      + '<div class="bar"><div style="width:' + (st.capacity[botId] / BA.START_CAPACITY * 100) + '%"></div></div>'
+      + '<div class="caplabel">Capacity left: ' + st.capacity[botId] + ' / ' + BA.START_CAPACITY + '</div>'
+      + '<div class="bid">Last bid: <b>' + bidText + '</b></div>';
+  }
+
+  function renderArena() {
+    var st = stateAt(match, step);
+    $('panel-a').className = 'bot' + (st.current && st.current.winnerBotId === match.bots[0] ? ' winner' : '');
+    $('panel-b').className = 'bot' + (st.current && st.current.winnerBotId === match.bots[1] ? ' winner' : '');
+    $('panel-a').innerHTML = panelHTML(match.bots[0], st, st.current, true);
+    $('panel-b').innerHTML = panelHTML(match.bots[1], st, st.current, false);
+    var e = st.current;
+    if (!e) {
+      $('arena-order').innerHTML = 'Press <b>Play</b> or <b>Step</b> — leg 1: ' + botName(match.bots[0])
+        + ' sits in Seat A (wins ties). Seed <b>' + esc(match.seed) + '</b>, log hash <b>' + match.hash + '</b>.';
+    } else {
+      var winner = e.winnerBotId ? botName(e.winnerBotId) + ' wins +' + e.gained + ' pts' : 'unfilled';
+      $('arena-order').innerHTML = 'Leg ' + (e.leg + 1) + ' · order <b>' + (e.orderIndex + 1) + '/30</b>'
+        + ' · size <b>' + e.size + '</b> units · price cap <b>' + e.cap + '¢</b> · cost <b>' + e.cost + '¢</b>'
+        + ' → <b>' + winner + '</b> <span class="muted">(' + esc(e.reason) + ')</span>'
+        + (step === 60 ? '<br>🏁 Match over: ' + (match.winnerBotId
+            ? '<b>' + botName(match.winnerBotId) + '</b> wins ' + match.totals[match.bots[0]] + '–' + match.totals[match.bots[1]]
+            : '<b>draw</b> ' + match.totals[match.bots[0]] + '–' + match.totals[match.bots[1]]) : '');
+    }
+    $('arena-slider').value = step;
+    $('arena-step').textContent = 'Step ' + step + ' / 60';
+    var events = allEvents(match);
+    $('arena-grid').innerHTML = events.map(function (ev, i) {
+      var cls = 'chip';
+      if (i < step) cls += ev.winnerBotId === match.bots[0] ? ' a' : ev.winnerBotId === match.bots[1] ? ' b' : ' none';
+      if (i === step - 1) cls += ' current';
+      return '<div class="' + cls + '" title="Leg ' + (ev.leg + 1) + ' order ' + (ev.orderIndex + 1)
+        + ': size ' + ev.size + ', cap ' + ev.cap + '¢">' + (i + 1) + '</div>';
+    }).join('');
+  }
+
+  function newMatch() {
+    stopPlay();
+    var a = $('arena-a').value, b = $('arena-b').value;
+    if (a === b) { b = BA.BOTS.find(function (x) { return x.id !== a; }).id; $('arena-b').value = b; }
+    match = BA.playMatch($('arena-seed').value.trim() || 'arena-42', a, b);
+    step = 0;
+    setSeedbox(match);
+    $('arena-status').textContent = botName(a) + ' vs ' + botName(b) + ' · seed ' + match.seed;
+    renderArena();
+  }
+  function stopPlay() { if (timer) { clearInterval(timer); timer = null; $('btn-play').textContent = '▶ Play'; } }
+  $('arena-new').addEventListener('click', newMatch);
+  $('btn-next').addEventListener('click', function () { stopPlay(); if (step < 60) { step++; renderArena(); } });
+  $('btn-prev').addEventListener('click', function () { stopPlay(); if (step > 0) { step--; renderArena(); } });
+  $('btn-start').addEventListener('click', function () { stopPlay(); step = 0; renderArena(); });
+  $('arena-slider').addEventListener('input', function (ev) { stopPlay(); step = +ev.target.value; renderArena(); });
+  $('btn-play').addEventListener('click', function () {
+    if (timer) { stopPlay(); return; }
+    if (step >= 60) step = 0;
+    $('btn-play').textContent = '⏸ Pause';
+    timer = setInterval(function () {
+      if (step >= 60) { stopPlay(); return; }
+      step++; renderArena();
+      if (step >= 60) stopPlay();
+    }, 650);
+  });
+
+  /* ---------- replay ---------- */
+  fillBotSelect($('replay-a'), false, params.get('a') || 'taktik');
+  fillBotSelect($('replay-b'), false, params.get('b') || 'sprint');
+  if (params.get('seed')) $('replay-seed').value = params.get('seed');
+  var replay = null, replayStep = 0;
+
+  function renderReplay() {
+    var events = allEvents(replay);
+    $('replay-meta').innerHTML = '<b>' + botName(replay.bots[0]) + '</b> vs <b>' + botName(replay.bots[1])
+      + '</b> · seed <b>' + esc(replay.seed) + '</b> · log hash <b>' + replay.hash + '</b>'
+      + ' · final ' + replay.totals[replay.bots[0]] + '–' + replay.totals[replay.bots[1]]
+      + ' · ' + (replay.winnerBotId ? botName(replay.winnerBotId) + ' wins' : 'draw');
+    $('replay-rows').innerHTML = events.map(function (e, i) {
+      var seats = replay.legs[e.leg].seats;
+      function bidCell(seat) {
+        var bid = e.bids[seat];
+        return (bid === null ? 'pass' : bid + '¢') + ' <span class="muted">(' + esc(e.bidNotes[seat]) + ')</span>';
+      }
+      return '<tr class="' + (i === replayStep - 1 ? 'current' : '') + '"><td>' + (e.leg + 1) + '</td><td>'
+        + (e.orderIndex + 1) + '</td><td>' + e.size + '</td><td>' + e.cap + '¢</td><td>' + e.cost + '¢</td><td>'
+        + botName(seats[0]) + ': ' + bidCell(0) + '</td><td>' + botName(seats[1]) + ': ' + bidCell(1) + '</td><td>'
+        + (e.winnerBotId ? botName(e.winnerBotId) : '—') + '</td><td>' + esc(e.reason)
+        + '</td><td class="num">' + (e.gained ? '+' + e.gained : '0') + '</td></tr>';
+    }).join('');
+    var e = replayStep > 0 ? events[replayStep - 1] : null;
+    $('replay-detail').innerHTML = e
+      ? 'Leg ' + (e.leg + 1) + ' order <b>' + (e.orderIndex + 1) + '</b>: size ' + e.size + ', cap ' + e.cap
+        + '¢, cost ' + e.cost + '¢ → <b>' + (e.winnerBotId ? botName(e.winnerBotId) : 'nobody')
+        + '</b> (' + esc(e.reason) + '). Capacity after: Seat A ' + e.capacityAfter[0]
+        + ', Seat B ' + e.capacityAfter[1] + '. Leg score: ' + e.scoreAfter[0] + '–' + e.scoreAfter[1] + '.'
+      : 'Step through the duel order by order.';
+    $('replay-slider').value = replayStep;
+    $('replay-step').textContent = 'Step ' + replayStep + ' / 60';
+    var cur = $('replay-rows').querySelector('tr.current');
+    if (cur) {
+      var box = cur.closest('.scroll');
+      box.scrollTop = Math.max(0, cur.offsetTop - box.clientHeight / 2);
+    }
+  }
+  function loadReplay() {
+    var a = $('replay-a').value, b = $('replay-b').value;
+    if (a === b) { b = BA.BOTS.find(function (x) { return x.id !== a; }).id; $('replay-b').value = b; }
+    replay = BA.playMatch($('replay-seed').value.trim() || 'arena-42', a, b);
+    replayStep = 0;
+    setSeedbox(replay);
+    renderReplay();
+  }
+  $('replay-load').addEventListener('click', loadReplay);
+  $('replay-next').addEventListener('click', function () { if (replayStep < 60) { replayStep++; renderReplay(); } });
+  $('replay-prev').addEventListener('click', function () { if (replayStep > 0) { replayStep--; renderReplay(); } });
+  $('replay-slider').addEventListener('input', function (ev) { replayStep = +ev.target.value; renderReplay(); });
+
+  /* ---------- leaderboard ---------- */
+  function runLeague() {
+    var league = BA.leaderboard($('league-seed').value.trim() || 'league-2026');
+    $('league-rows').innerHTML = league.rows.map(function (r, i) {
+      return '<tr><td>' + (i + 1) + '</td><td><b>' + esc(r.name) + '</b></td><td class="num">' + r.played
+        + '</td><td class="num">' + r.won + '</td><td class="num">' + r.drawn + '</td><td class="num">' + r.lost
+        + '</td><td class="num"><b>' + r.points + '</b></td><td class="num">' + r.avgScore.toFixed(1)
+        + '</td><td class="num">' + r.scoreFor + '</td><td class="num">' + r.scoreAgainst + '</td></tr>';
+    }).join('');
+    $('league-matches').innerHTML = league.matches.map(function (m) {
+      return esc(botName(m.a)) + ' vs ' + esc(botName(m.b)) + ': <b>' + m.totals[m.a] + '–' + m.totals[m.b]
+        + '</b> ' + (m.winnerBotId ? '(' + esc(botName(m.winnerBotId)) + ' wins)' : '(draw)')
+        + ' <span class="muted">seed ' + esc(m.seed) + ' · hash ' + m.hash + '</span>';
+    }).join('<br>');
+  }
+  $('league-run').addEventListener('click', runLeague);
+
+  /* ---------- version comparison ---------- */
+  fillBotSelect($('cmp-x'), true, 'taktik-v1');
+  fillBotSelect($('cmp-y'), true, 'taktik');
+  function runCompare() {
+    var x = $('cmp-x').value, y = $('cmp-y').value;
+    var pool = ['sprint', 'marge', 'taktik', 'zufall-fix', 'taktik-v1'];
+    var opponents = pool.filter(function (id) { return id !== x && id !== y; }).slice(0, 3);
+    var cmp = BA.compareVersions($('cmp-seed').value.trim() || 'compare-7', x, y, opponents);
+    $('cmp-results').innerHTML = cmp.results.map(function (r) {
+      var changed = r.changedOrders.length
+        ? '<div class="scroll"><table><thead><tr><th>Leg</th><th>#</th><th>Size/Cap/Cost</th><th>'
+          + esc(botName(x)) + ' outcome</th><th>' + esc(botName(y)) + ' outcome</th></tr></thead><tbody>'
+          + r.changedOrders.map(function (c) {
+              function out(o) { return o.winner === 'version' ? 'version bot +' + o.gained
+                : o.winner === 'opponent' ? 'opponent +' + o.gained : 'unfilled'; }
+              return '<tr><td>' + (c.leg + 1) + '</td><td>' + (c.orderIndex + 1) + '</td><td>'
+                + c.size + ' / ' + c.cap + '¢ / ' + c.cost + '¢</td><td>' + out(c.x) + '</td><td>' + out(c.y) + '</td></tr>';
+            }).join('') + '</tbody></table></div>'
+        : '<p class="muted">No order outcomes changed.</p>';
+      return '<h3>vs ' + esc(botName(r.opponentId)) + '</h3>'
+        + '<p>' + esc(botName(x)) + ': <b>' + r.x.totals[x] + '</b> pts (opp ' + r.x.totals[r.opponentId] + ')'
+        + ' · ' + esc(botName(y)) + ': <b>' + r.y.totals[y] + '</b> pts (opp ' + r.y.totals[r.opponentId] + ')'
+        + ' · Δ <b class="' + (r.scoreDelta >= 0 ? 'ok' : 'bad') + '">' + (r.scoreDelta >= 0 ? '+' : '')
+        + r.scoreDelta + '</b> · ' + r.changedOrders.length + ' changed orders'
+        + ' <span class="muted">hashes ' + r.x.hash + ' / ' + r.y.hash + '</span></p>' + changed;
+    }).join('');
+  }
+  $('cmp-run').addEventListener('click', runCompare);
+
+  /* ---------- developer: log export/import ---------- */
+  $('log-export').addEventListener('click', function () {
+    $('log-box').value = JSON.stringify(match, null, 2);
+    $('log-status').innerHTML = 'Exported seed <b>' + esc(match.seed) + '</b>, hash <b>' + match.hash + '</b>.';
+  });
+  $('log-download').addEventListener('click', function () {
+    var blob = new Blob([JSON.stringify(match, null, 2)], { type: 'application/json' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'botarena-' + match.seed + '.json';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+  function importLog(text) {
+    try {
+      var log = JSON.parse(text);
+      if (!log || log.game !== 'BotArena' || !log.seed || !Array.isArray(log.bots) || log.bots.length !== 2) {
+        throw new Error('not a BotArena match log');
+      }
+      var replayed = BA.playMatch(log.seed, log.bots[0], log.bots[1]);
+      var ok = replayed.hash === log.hash;
+      $('log-status').innerHTML = ok
+        ? '<span class="ok">✓ Verified.</span> Seed <b>' + esc(log.seed) + '</b> replays to hash <b>'
+          + replayed.hash + '</b> — identical log. Loaded into Arena &amp; Replay.'
+        : '<span class="bad">✗ Hash mismatch.</span> Log claims ' + esc(log.hash || '(none)')
+          + ' but seed ' + esc(log.seed) + ' replays to ' + replayed.hash + '. Not loaded.';
+      if (ok) {
+        $('arena-a').value = log.bots[0]; $('arena-b').value = log.bots[1];
+        $('arena-seed').value = log.seed;
+        $('replay-a').value = log.bots[0]; $('replay-b').value = log.bots[1];
+        $('replay-seed').value = log.seed;
+        newMatch(); loadReplay(); step = 60; renderArena();
+      }
+    } catch (err) {
+      $('log-status').innerHTML = '<span class="bad">Import failed:</span> ' + esc(err.message);
+    }
+  }
+  $('log-import').addEventListener('click', function () { importLog($('log-box').value); });
+  $('log-file').addEventListener('change', function (ev) {
+    var f = ev.target.files[0];
+    if (!f) return;
+    f.text().then(function (t) { $('log-box').value = t; importLog(t); });
+  });
+
+  /* ---------- init (URL params allow deep links / screenshots) ---------- */
+  newMatch();
+  loadReplay();
+  runLeague();
+  runCompare();
+  if (params.get('step')) { step = Math.max(0, Math.min(60, +params.get('step') || 0)); renderArena(); }
+  if (params.get('replayStep')) {
+    replayStep = Math.max(0, Math.min(60, +params.get('replayStep') || 0)); renderReplay();
+  }
+  if (params.get('view')) showView(params.get('view'));
+  renderReplay(); // now visible, so the current row can scroll into view
+})();
+</script>
+</body>
+</html>

@@ -7,8 +7,9 @@
 A deterministic, replayable duel arena for autonomous bots. Two bot
 strategies bid for delivery orders; the lowest valid bid wins, capacity
 is scarce, seats swap for leg 2 — and every duel replays bit-for-bit
-from its seed. Screenshots ship embedded in `screenshots.ts` and are
-written to `screenshots/` by `main.ts`.
+from its seed. Screenshots live in `screenshots/` and are copied to
+the output directory by `main.ts`, which also writes `dossier.json`
+there with the vendored make.fun game library.
 
 ## How to open
 
@@ -100,15 +101,16 @@ Keep `decide` a pure function of `(state, rng)` to stay deterministic.
 ```
 game/index.html     the app (open this)
 game/arena.js       engine + bots (browser and Node share this file)
-main.ts             Node 22 entry: writes game/, screenshots/, dossier.json to /output
-dossier.json        title, example seed/hash, bots, leaderboard
+main.ts             Node 22 entry: copies game/ + screenshots/ to /output, writes dossier.json
+vendor/makefun-game.ts  make.fun game library (kit starter, unchanged); buildDossier writes dossier.json
 screenshots/        01 arena · 02 replay · 03 leaderboard · 04 version comparison
 tests/arena.test.js engine verification (node tests/arena.test.js)
 LICENSE             MIT
 ```
 
 `main.ts` runs with Node 22 type stripping, no build:
-`node main.ts [outputDir]` (default `/output`, or `$OUTPUT_DIR`).
+`node main.ts [outputDir]` (default `/output`, or
+`$MAKEFUN_OUTPUT_DIR`).
 
 ## License
 
